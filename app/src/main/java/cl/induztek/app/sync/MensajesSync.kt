@@ -15,6 +15,6 @@ fun detalleError(e: Exception): String = when (e) {
     }
     is SocketTimeoutException -> "El servidor tardó demasiado en responder. Intenta nuevamente"
     is IOException -> "No se pudo conectar con el servidor. Revisa tu conexión"
-    is IllegalArgumentException -> "Revisa las direcciones en Configurar conexión"
+    is IllegalArgumentException -> "Las direcciones de los servicios no son válidas"
     else -> "No se pudo completar la sincronización. Intenta nuevamente"
 }

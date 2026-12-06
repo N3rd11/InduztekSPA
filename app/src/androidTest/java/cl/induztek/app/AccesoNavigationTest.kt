@@ -1,6 +1,7 @@
 package cl.induztek.app
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Rule
 import org.junit.Test
@@ -74,16 +75,21 @@ class AccesoNavigationTest {
         val clave = "DemoAlta-$sufijo"
         entrar("respinoza@induztek.ejemplo")
         compose.onNodeWithText("Administrar cuentas").performScrollTo().performClick()
+        compose.onNodeWithText("Revisar solicitudes").assertIsDisplayed()
+        compose.onNodeWithText("Crear cuenta", substring = false).performClick()
+        compose.onNodeWithText("Actualizar lista").assertDoesNotExist()
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Seleccionar empresa").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Nombre", substring = false).performTextInput("Cuenta ficticia $sufijo")
         compose.onNodeWithText("Correo", substring = false).performTextInput(correo)
         compose.onNodeWithText("RUT", substring = false).performTextInput("$cuerpo-$dv")
         compose.onNodeWithText("Contraseña", substring = false).performTextInput(clave)
         Espresso.closeSoftKeyboard()
-        compose.onNodeWithText("Seleccionar empresa").performClick()
+        compose.onNodeWithText("Seleccionar empresa").performScrollTo().performClick()
         compose.onNode(hasText("Envasadora del Pacífico S.A.") and hasClickAction()).performClick()
-        compose.onNodeWithText("Crear cuenta cliente").performClick()
+        compose.onNodeWithText("Crear cuenta cliente").performScrollTo().performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Cuenta cliente creada.").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.onNodeWithText("Revisar solicitudes").assertIsDisplayed()
         compose.onNodeWithContentDescription("Volver").performClick()
         compose.onNodeWithText("Cerrar sesión").performScrollTo().performClick()
         entrar(correo, clave)
@@ -138,7 +144,23 @@ class AccesoNavigationTest {
         compose.onNodeWithText("Registrarse").performScrollTo().performClick()
         compose.onNodeWithText("Registro de cliente").assertIsDisplayed()
         compose.onNodeWithText("Enviar solicitud").performScrollTo().performClick()
-        compose.onAllNodesWithText("Campo obligatorio").assertCountEquals(3)
+        compose.onAllNodesWithText("Campo obligatorio").assertCountEquals(2)
+        compose.onNodeWithText("Ingresa el nombre").assertExists()
+        compose.onNodeWithText("Volver al inicio de sesión").performScrollTo().performClick()
+        compose.onNodeWithText("Iniciar sesión").assertExists()
+    }
+
+    @Test fun recuperacionValidaElCorreoAntesDeContinuar() {
+        compose.onNodeWithText("Configurar conexión").assertDoesNotExist()
+        compose.onNodeWithText("Olvidé mi contraseña").performScrollTo().performClick()
+        compose.onNodeWithText("Recuperar contraseña").assertIsDisplayed()
+        compose.onNodeWithText("Continuar").performScrollTo().performClick()
+        compose.onNodeWithText("Ingresa un correo válido").assertExists()
+        compose.onNodeWithText("Correo electrónico").performTextInput("cuenta@empresa.cl")
+        compose.onNodeWithText("Continuar").performScrollTo().performClick()
+        compose.onNodeWithText("Código de respaldo").assertExists()
+        compose.onNodeWithText("Restablecer contraseña").performScrollTo().performClick()
+        compose.onNodeWithText("Pega el código completo").assertExists()
         compose.onNodeWithText("Volver al inicio de sesión").performScrollTo().performClick()
         compose.onNodeWithText("Iniciar sesión").assertExists()
     }
@@ -183,31 +205,55 @@ class AccesoNavigationTest {
         } catch (e: ComposeTimeoutException) {
             throw AssertionError(compose.onRoot().printToString(), e)
         }
+        val respaldo = compose.onNodeWithTag("respaldo-emitido", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        compose.onNodeWithText("Ir al inicio de sesión").performScrollTo().performClick()
         compose.onNodeWithText("Correo electrónico").performTextInput(correo)
         compose.onNodeWithText("Contraseña").performTextInput(clave)
         compose.onNodeWithText("Iniciar sesión").performScrollTo().performClick()
         compose.waitUntil(15_000) {
-            compose.onAllNodesWithText("Correo o contraseña incorrectos.").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Tu solicitud está pendiente de aprobación por el jefe técnico.")
+                .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Panel principal").assertDoesNotExist()
         compose.onNodeWithText("Correo electrónico").performTextClearance()
         compose.onNodeWithText("Contraseña").performTextClearance()
         entrar("respinoza@induztek.ejemplo")
         compose.onNodeWithText("Administrar cuentas").performScrollTo().performClick()
+        compose.onNodeWithText("Revisar solicitudes").performClick()
+        compose.onNodeWithText("Crear cuenta cliente").assertDoesNotExist()
         compose.waitUntil(15_000) {
             compose.onAllNodes(hasText("Actualizar lista") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         val cuenta = hasTestTag("cuenta-cliente") and hasAnyDescendant(hasText(correo))
         compose.onNodeWithTag("lista-cuentas").performScrollToNode(cuenta)
+        compose.onNode(hasText("Denegar solicitud") and hasAnyAncestor(cuenta)).assertExists()
         compose.onNode(hasText("Seleccionar empresa") and hasAnyAncestor(cuenta)).performScrollTo().performClick()
         compose.onNode(hasText("Envasadora del Pacífico S.A.") and hasClickAction()).performClick()
         compose.onNode(hasText("Aprobar y activar") and hasAnyAncestor(cuenta)).performScrollTo().performClick()
         compose.waitUntil(15_000) {
-            compose.onAllNodes(hasText("Solicitud $sufijo · Activa")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Solicitud aprobada. La cuenta está activa.").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithTag("lista-cuentas").performScrollToNode(cuenta)
+        compose.onNodeWithText("Solicitud $sufijo · Activa").assertExists()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.onNodeWithText("Crear cuenta", substring = false).assertIsDisplayed()
         compose.onNodeWithContentDescription("Volver").performClick()
         compose.onNodeWithText("Cerrar sesión").performScrollTo().performClick()
-        entrar(correo, clave)
+        val nueva = "Recuperada-$sufijo"
+        compose.onNodeWithText("Olvidé mi contraseña").performScrollTo().performClick()
+        compose.onNodeWithText("Correo electrónico").performTextInput(correo)
+        compose.onNodeWithText("Continuar").performScrollTo().performClick()
+        compose.onNodeWithText("Código de respaldo", substring = false).performTextInput(respaldo)
+        compose.onNodeWithText("Nueva contraseña", substring = false).performTextInput(nueva)
+        compose.onNodeWithText("Repite la nueva contraseña").performTextInput(nueva)
+        Espresso.closeSoftKeyboard()
+        compose.onNodeWithText("Restablecer contraseña").performScrollTo().performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText("Contraseña restablecida", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Volver al inicio de sesión").performScrollTo().performClick()
+        entrar(correo, nueva)
         compose.onNodeWithText("Administrar cuentas").assertDoesNotExist()
     }
 

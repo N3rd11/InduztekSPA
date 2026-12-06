@@ -15,7 +15,8 @@ data class UsuarioDemo(
     val rol: Rol,
     val rut: String = "",
     val clienteId: String? = null,
-    val activo: Boolean = true
+    val activo: Boolean = true,
+    val denegada: Boolean = false
 )
 
 data class Persona(val id: String, val nombre: String, val rol: Rol, val activo: Boolean)

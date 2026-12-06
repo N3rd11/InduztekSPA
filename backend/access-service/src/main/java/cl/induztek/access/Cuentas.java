@@ -28,7 +28,8 @@ class Cuentas implements Seguridad.Verificador {
     record Persona(String id, String nombre, String rol, boolean activo) {}
     private record Credencial(Usuario usuario, String hash) {}
 
-    private static final Pattern CORREO = Pattern.compile("[^\\s@.]+(?:\\.[^\\s@.]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+");
+    static final String REGLAS_CLAVE = "Usa al menos 8 caracteres, una mayúscula, una minúscula, un número y un símbolo (máximo 72 bytes)";
+    private static final Pattern CORREO = Pattern.compile("[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+");
     private static final RowMapper<Usuario> PERFIL = (rs, fila) -> new Usuario(rs.getString("id"),
         rs.getString("nombre"), rs.getString("correo"), rs.getString("rol"), rs.getString("cliente_id"),
         rs.getString("rut"), rs.getBoolean("activo"));
@@ -41,6 +42,12 @@ class Cuentas implements Seguridad.Verificador {
         this.jdbc = jdbc;
         this.demo = demo;
         jdbc.execute(Esquema.CUENTAS);
+        jdbc.execute("""
+            CREATE TABLE IF NOT EXISTS solicitudes_denegadas (
+                usuario_id VARCHAR(80) PRIMARY KEY,
+                FOREIGN KEY (usuario_id) REFERENCES cuentas(id)
+            )
+            """);
         var rutsDemo = List.of("172845193", "159063348", "138719057", "142267918", "194120877",
             "261045834", "201376483", "165532708", "183904523", "126453086");
         for (int i = 0; i < Usuarios.TODOS.size(); i++) {
@@ -81,7 +88,13 @@ class Cuentas implements Seguridad.Verificador {
             new Credencial(PERFIL.mapRow(rs, n), rs.getString("hash")), normalizarCorreo(correo)).stream().findFirst().orElse(null);
         // Las bases anteriores pueden conservar cuentas con la contraseña de demostración.
         if (!demo && "1234".equals(clave)) return null;
-        return fila != null && fila.usuario.activo() && bcrypt.matches(clave, fila.hash) ? fila.usuario : null;
+        if (fila == null || !bcrypt.matches(clave, fila.hash)) return null;
+        var cuenta = fila.usuario;
+        if (cuenta.activo()) return cuenta;
+        if (!cuenta.interno() && cuenta.clienteId() == null && !estaDenegada(cuenta.id())) {
+            throw new Seguridad.AprobacionPendiente();
+        }
+        return null;
     }
 
     List<Usuario> clientes() {
@@ -101,12 +114,11 @@ class Cuentas implements Seguridad.Verificador {
     void validarDatos(Alta alta) {
         String correo = normalizarCorreo(alta.correo());
         String nombre = limpio(alta.nombre());
-        Json.exigir(!nombre.isEmpty() && nombre.length() <= 120, "Nombre obligatorio (máximo 120 caracteres)");
-        Json.exigir(correo.length() <= 120 && correo.indexOf(':') < 0 &&
-            correo.chars().noneMatch(Character::isISOControl) && CORREO.matcher(correo).matches(), "Correo inválido");
-        Json.exigir(Json.rut(limpio(alta.rut())), "RUT inválido");
-        Json.exigir(claveValida(alta.clave()),
-            "La contraseña debe tener al menos 8 caracteres y un máximo de 72 bytes");
+        validarNombre(nombre);
+        Json.exigir(correoValido(correo), "Correo inválido");
+        String rut = limpio(alta.rut());
+        Json.exigir(rut.length() <= 12 && Json.rut(rut), "RUT inválido");
+        Json.exigir(claveValida(alta.clave()), REGLAS_CLAVE);
     }
 
     void validarAlta(Alta alta) {
@@ -122,9 +134,9 @@ class Cuentas implements Seguridad.Verificador {
         return guardar(alta, rol, empresa, true);
     }
 
-    void registrar(Alta alta) {
+    Usuario registrar(Alta alta) {
         validarDatos(alta);
-        guardar(alta, "CLIENTE", null, false);
+        return guardar(alta, "CLIENTE", null, false);
     }
 
     private Usuario guardar(Alta alta, String rol, String empresa, boolean activo) {
@@ -146,6 +158,9 @@ class Cuentas implements Seguridad.Verificador {
             """, Boolean.class, administrador)));
         var actual = jdbc.query("SELECT * FROM cuentas WHERE id=?", PERFIL, id).stream().findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada"));
+        exigirNoDenegada(id);
+        Json.exigir(actual.activo() || actual.clienteId() != null || !"CLIENTE".equals(actual.rol())
+            || (activo && "CLIENTE".equals(rol) && empresa != null), "Aprueba la solicitud como cliente o deniégala");
         int actualizadas = jdbc.update("""
             UPDATE cuentas SET rol=?, cliente_id=?, activo=? WHERE id=? AND rol=? AND activo=?
             AND (cliente_id=? OR (cliente_id IS NULL AND ? IS NULL))
@@ -154,7 +169,29 @@ class Cuentas implements Seguridad.Verificador {
         return new Usuario(id, actual.nombre(), actual.correo(), rol, empresa, actual.rut(), activo);
     }
 
-    void estado(String id, boolean activo, String empresa) {
+    Set<String> denegadas() {
+        return Set.copyOf(jdbc.queryForList("SELECT usuario_id FROM solicitudes_denegadas", String.class));
+    }
+
+    synchronized void denegar(String id) {
+        var cuenta = jdbc.query("SELECT * FROM cuentas WHERE id=?", PERFIL, id).stream()
+            .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada"));
+        Json.exigir("CLIENTE".equals(cuenta.rol()) && !cuenta.activo() && cuenta.clienteId() == null,
+            "Solo puedes denegar solicitudes pendientes");
+        if (!estaDenegada(id)) jdbc.update("INSERT INTO solicitudes_denegadas(usuario_id) VALUES (?)", id);
+    }
+
+    private void exigirNoDenegada(String id) {
+        Json.exigir(!estaDenegada(id), "La solicitud ya fue denegada");
+    }
+
+    private boolean estaDenegada(String id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM solicitudes_denegadas WHERE usuario_id=?)", Boolean.class, id));
+    }
+
+    synchronized void estado(String id, boolean activo, String empresa) {
+        exigirNoDenegada(id);
         var cuenta = jdbc.query("SELECT * FROM cuentas WHERE id=? AND rol='CLIENTE'", PERFIL, id).stream()
             .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta cliente no encontrada"));
         Json.exigir(empresa == null || cuenta.clienteId() == null || empresa.equals(cuenta.clienteId()),
@@ -167,9 +204,27 @@ class Cuentas implements Seguridad.Verificador {
         if (actualizadas == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "La asignación cambió. Actualiza la lista.");
     }
 
-    private static boolean claveValida(String clave) {
-        return clave != null && !clave.isBlank() && clave.length() >= 8 && clave.getBytes(StandardCharsets.UTF_8).length <= 72;
+    static String validarNombre(String valor) {
+        String nombre = limpio(valor);
+        Json.exigir(!nombre.isEmpty() && nombre.length() <= 120 && nombre.chars().noneMatch(Character::isISOControl),
+            "Ingresa un nombre válido de hasta 120 caracteres");
+        return nombre;
     }
-    private static String normalizarCorreo(String correo) { return limpio(correo).toLowerCase(Locale.ROOT); }
+
+    static boolean correoValido(String correo) {
+        return correo.length() <= 120 && correo.indexOf(':') < 0 &&
+            correo.chars().noneMatch(Character::isISOControl) && CORREO.matcher(correo).matches();
+    }
+
+    static boolean claveValida(String clave) {
+        return clave != null && clave.length() >= 8 && clave.getBytes(StandardCharsets.UTF_8).length <= 72
+            && clave.chars().noneMatch(Character::isISOControl)
+            && clave.chars().anyMatch(c -> c >= 'A' && c <= 'Z')
+            && clave.chars().anyMatch(c -> c >= 'a' && c <= 'z')
+            && clave.chars().anyMatch(c -> c >= '0' && c <= '9')
+            && clave.chars().anyMatch(c -> c >= '!' && c <= '~' && !Character.isLetterOrDigit(c));
+    }
+
+    static String normalizarCorreo(String correo) { return limpio(correo).toLowerCase(Locale.ROOT); }
     private static String limpio(String valor) { return valor == null ? "" : valor.strip(); }
 }

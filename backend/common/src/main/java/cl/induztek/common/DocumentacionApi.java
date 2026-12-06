@@ -47,8 +47,10 @@ public class DocumentacionApi {
                     }
                 });
             }));
-            var registro = rutas.get("/api/registro");
-            if (registro != null) registro.getPost().setSecurity(List.of());
+            for (String ruta : List.of("/api/registro", "/api/clave/recuperacion", "/api/clave/restablecer", "/api/clave/restablecer-con-respaldo")) {
+                var recurso = rutas.get(ruta);
+                if (recurso != null && recurso.getPost() != null) recurso.getPost().setSecurity(List.of());
+            }
 
             var eventos = rutas.get("/api/events");
             if (eventos != null) {

@@ -42,7 +42,12 @@ class AccesoViewModel(private val guardado: SavedStateHandle) : ViewModel() {
         } catch (e: ServicioNoDisponible) {
             error = "No se pudo conectar con ${e.servicio}. Revisa la conexión e intenta nuevamente."
         } catch (e: HttpException) {
-            error = if (e.code() in setOf(401, 403)) "Correo o contraseña incorrectos." else "El servicio de acceso no está disponible."
+            error = when {
+                e.code() == 403 && e.response()?.headers()?.get("X-Induztek-Estado") == "PENDIENTE_APROBACION" ->
+                    "Tu solicitud está pendiente de aprobación por el jefe técnico."
+                e.code() in setOf(401, 403) -> "Correo o contraseña incorrectos."
+                else -> "El servicio de acceso no está disponible."
+            }
         } catch (_: IOException) {
             error = "Conéctate al servidor para iniciar sesión."
         } catch (e: Exception) {

@@ -9,6 +9,8 @@ import cl.induztek.app.sync.EstadoCuenta
 class CuentasRepository(private val api: CuentasApi) {
     suspend fun listar() = api.cuentas()
 
+    suspend fun denegar(id: String) = api.denegar(id)
+
     suspend fun crear(alta: AltaCliente) = api.alta(alta.copy(
         nombre = alta.nombre.trim(), correo = alta.correo.trim().lowercase(),
         rut = alta.rut.trim(), clienteId = alta.clienteId.trim()

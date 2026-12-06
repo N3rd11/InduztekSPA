@@ -32,12 +32,20 @@ fun RegistroCuentaScreen(onVolver: () -> Unit, onEnviada: () -> Unit) {
     var errores by remember { mutableStateOf(emptyMap<String, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var enviando by remember { mutableStateOf(false) }
+    var codigoRespaldo by remember { mutableStateOf<String?>(null) }
     val contexto = LocalContext.current
     val config = remember(contexto) { ConfigSync(contexto) }
     val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        codigoRespaldo?.let { codigo ->
+            Text("Solicitud enviada", style = MaterialTheme.typography.headlineSmall)
+            Text("Podrás iniciar sesión cuando el jefe técnico active tu cuenta.")
+            MostrarCodigoRespaldo(codigo)
+            Button(onClick = onEnviada, modifier = Modifier.fillMaxWidth()) { Text("Ir al inicio de sesión") }
+            return@Column
+        }
         Text("Registro de cliente", style = MaterialTheme.typography.headlineSmall)
         Text("El jefe técnico revisará tu solicitud y vinculará la cuenta a tu empresa.")
         CampoInduztek(nombre, { nombre = it; errores = errores - "nombre" }, "Nombre completo", errores["nombre"], Simbolo.PERFIL, enabled = !enviando)
@@ -45,6 +53,7 @@ fun RegistroCuentaScreen(onVolver: () -> Unit, onEnviada: () -> Unit) {
         CampoInduztek(rut, { rut = it; errores = errores - "rut" }, "RUT", errores["rut"], Simbolo.PERFIL, enabled = !enviando)
         CampoInduztek(clave, { clave = it; errores = errores - "clave" - "confirmacion" }, "Contraseña", errores["clave"],
             Simbolo.CANDADO, KeyboardType.Password, enabled = !enviando, transformacion = PasswordVisualTransformation())
+        Text(ValidacionesFormulario.REQUISITOS_CLAVE, style = MaterialTheme.typography.bodySmall)
         CampoInduztek(confirmacion, { confirmacion = it; errores = errores - "confirmacion" }, "Repite la contraseña", errores["confirmacion"],
             Simbolo.CANDADO, KeyboardType.Password, enabled = !enviando, transformacion = PasswordVisualTransformation())
         AvisoInduztek(error, error = true)
@@ -57,8 +66,9 @@ fun RegistroCuentaScreen(onVolver: () -> Unit, onEnviada: () -> Unit) {
                 enviando = true
                 scope.launch {
                     try {
-                        ServiciosRemotos.registrar(config.acceso, solicitud)
-                        onEnviada()
+                        codigoRespaldo = ServiciosRemotos.registrar(config.acceso, solicitud).codigo
+                        clave = ""
+                        confirmacion = ""
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: HttpException) {

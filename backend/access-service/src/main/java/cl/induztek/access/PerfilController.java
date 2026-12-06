@@ -1,6 +1,5 @@
 package cl.induztek.access;
 
-import cl.induztek.common.Esquema;
 import cl.induztek.common.Json;
 import cl.induztek.common.Usuarios;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,18 +22,11 @@ class PerfilController {
     private static final int MAX_BYTES = 512 * 1024;
     private static final int MAX_LADO = 512;
     private final JdbcTemplate jdbc;
-    private final String guardarFoto;
+    private final FotosPerfil archivos;
 
-    PerfilController(JdbcTemplate jdbc, Cuentas cuentas) {
+    PerfilController(JdbcTemplate jdbc, FotosPerfil archivos) {
         this.jdbc = jdbc;
-        boolean mysql = Esquema.mysql(jdbc);
-        jdbc.execute("""
-            CREATE TABLE IF NOT EXISTS fotos_perfil (
-                usuario_id VARCHAR(80) PRIMARY KEY,
-                jpeg %s NOT NULL, actualizado_ms BIGINT NOT NULL,
-                FOREIGN KEY (usuario_id) REFERENCES cuentas(id)
-            )
-            """.formatted(mysql ? "MEDIUMBLOB" : "BLOB"));
+        this.archivos = archivos;
         jdbc.execute("""
             CREATE TABLE IF NOT EXISTS ingresos (
                 usuario_id VARCHAR(80) NOT NULL,
@@ -43,12 +35,6 @@ class PerfilController {
                 FOREIGN KEY (usuario_id) REFERENCES cuentas(id)
             )
             """);
-        guardarFoto = mysql
-            ? """
-                INSERT INTO fotos_perfil(usuario_id,jpeg,actualizado_ms) VALUES (?,?,?) AS nuevo
-                ON DUPLICATE KEY UPDATE jpeg=nuevo.jpeg, actualizado_ms=nuevo.actualizado_ms
-                """
-            : "MERGE INTO fotos_perfil(usuario_id,jpeg,actualizado_ms) KEY(usuario_id) VALUES (?,?,?)";
     }
 
     record Ingreso(UUID id) {}
@@ -67,11 +53,17 @@ class PerfilController {
     }
 
     @GetMapping(value = "/api/perfil/foto", produces = "image/jpeg")
-    ResponseEntity<byte[]> foto(Authentication autenticacion) {
-        var fotos = jdbc.query("SELECT jpeg FROM fotos_perfil WHERE usuario_id=?",
-            (rs, fila) -> rs.getBytes(1), Usuarios.actual(autenticacion).id());
-        return fotos.isEmpty() ? ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build()
-            : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(fotos.get(0));
+    ResponseEntity<byte[]> foto(Authentication autenticacion) throws IOException {
+        byte[] jpeg = archivos.leer(Usuarios.actual(autenticacion).id(), null);
+        return jpeg == null ? ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build()
+            : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jpeg);
+    }
+
+    @GetMapping(value = "/api/perfil/foto/{archivo}", produces = "image/jpeg")
+    ResponseEntity<byte[]> fotoPorUrl(Authentication autenticacion, @PathVariable("archivo") String archivo) throws IOException {
+        byte[] jpeg = archivos.leer(Usuarios.actual(autenticacion).id(), archivo);
+        return jpeg == null ? ResponseEntity.notFound().cacheControl(CacheControl.noStore()).build()
+            : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jpeg);
     }
 
     @PutMapping(value = "/api/perfil/foto", consumes = "image/jpeg")
@@ -82,7 +74,7 @@ class PerfilController {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "La foto supera 512 KiB");
         }
         Json.exigir(jpegValido(jpeg), "Sube una foto JPEG de hasta 512 por 512 píxeles");
-        jdbc.update(guardarFoto, Usuarios.actual(autenticacion).id(), jpeg, System.currentTimeMillis());
+        archivos.guardar(Usuarios.actual(autenticacion).id(), jpeg);
     }
 
     private static boolean jpegValido(byte[] jpeg) {

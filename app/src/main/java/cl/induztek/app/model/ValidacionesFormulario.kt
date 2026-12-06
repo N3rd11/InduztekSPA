@@ -7,10 +7,32 @@ object ValidacionesFormulario {
     private val positivos = setOf("lectura1", "lectura10", "tension", "teorica", "medida", "tap", "resistencia", "ajuste", "corriente", "esperado", "tiempo", "maximo")
     private val longitudes = mapOf("nombre" to 120, "rut" to 12, "correo" to 120, "telefono" to 20, "tag" to 30, "ot" to 20)
 
-    private val formatoCorreo = Regex("^[^\\s@.]+(?:\\.[^\\s@.]+)*@[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+$")
+    private val formatoCorreo = Regex("^[a-zA-Z0-9!#\$%&'*+/=?^_`{|}~-]+(?:\\.[a-zA-Z0-9!#\$%&'*+/=?^_`{|}~-]+)*@[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+$")
     private val formatoTelefono = Regex("[+0-9() \\-]{7,20}")
 
-    fun correoValido(valor: String) = valor.trim().let { it.length <= 120 && formatoCorreo.matches(it) }
+    const val REQUISITOS_CLAVE = "Al menos 8 caracteres, una mayúscula, una minúscula, un número y un símbolo."
+
+    fun correoValido(valor: String) = valor.trim().let {
+        it.length <= 120 && ':' !in it && it.none(Char::isISOControl) && formatoCorreo.matches(it)
+    }
+
+    fun nombre(valor: String): String? = when {
+        valor.isBlank() -> "Ingresa el nombre"
+        valor.trim().length > 120 -> "Máximo 120 caracteres"
+        valor.trim().any(Char::isISOControl) -> "El nombre contiene caracteres no permitidos"
+        else -> null
+    }
+
+    fun claveNueva(clave: String): String? = when {
+        clave.length < 8 -> "Usa al menos 8 caracteres"
+        clave.toByteArray(Charsets.UTF_8).size > 72 -> "Máximo 72 bytes"
+        clave.any(Char::isISOControl) -> "Evita saltos de línea y otros caracteres de control"
+        clave.none { it in 'A'..'Z' } -> "Incluye una mayúscula"
+        clave.none { it in 'a'..'z' } -> "Incluye una minúscula"
+        clave.none { it in '0'..'9' } -> "Incluye un número"
+        clave.none { it in '!'..'~' && !it.isLetterOrDigit() } -> "Incluye un símbolo, como ! o #"
+        else -> null
+    }
 
     fun campo(clave: String, valor: String): String? {
         if (valor.isBlank()) return null
@@ -43,20 +65,16 @@ object ValidacionesFormulario {
 
     fun login(correo: String, clave: String) = buildMap {
         if (correo.isBlank()) put("correo", "Ingresa tu correo")
-        else if (!correoValido(correo) || ':' in correo || correo.trim().any { it.isISOControl() }) put("correo", "Ingresa un correo válido")
+        else if (!correoValido(correo)) put("correo", "Ingresa un correo válido")
         if (clave.isBlank()) put("clave", "Ingresa tu contraseña")
         else if (clave.length > 72 || clave.toByteArray(Charsets.UTF_8).size > 72) put("clave", "La contraseña excede el largo permitido")
     }
 
     fun cuenta(nombre: String, correo: String, rut: String, clave: String): Map<String, String> {
         val datos = mapOf("nombre" to nombre.trim(), "correo" to correo.trim(), "rut" to rut.trim())
-        return validar(datos, datos.keys) + when {
-            ':' in correo || correo.any { it.isISOControl() } -> mapOf("correo" to "Ingresa un correo válido")
-            else -> emptyMap()
-        } + when {
-            clave.isBlank() || clave.length < 8 -> mapOf("clave" to "Usa al menos 8 caracteres")
-            clave.toByteArray().size > 72 -> mapOf("clave" to "Máximo 72 bytes")
-            else -> emptyMap()
+        return validar(datos, datos.keys).toMutableMap().apply {
+            nombre(nombre)?.let { put("nombre", it) }
+            claveNueva(clave)?.let { put("clave", it) }
         }
     }
 }

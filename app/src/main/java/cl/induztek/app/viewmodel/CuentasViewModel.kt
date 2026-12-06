@@ -23,6 +23,7 @@ class CuentasViewModel(private val repositorio: CuentasRepository) : ViewModel()
 
     suspend fun crear(alta: AltaCliente): Boolean {
         if (ocupado) return false
+        error = null
         errores = repositorio.validar(alta)
         if (errores.isNotEmpty()) return false
         return ejecutar {
@@ -30,9 +31,13 @@ class CuentasViewModel(private val repositorio: CuentasRepository) : ViewModel()
         }
     }
 
-    suspend fun cambiarEstado(cuenta: UsuarioDemo, empresa: String? = null) {
-        modificar(cuenta, cuenta.rol, empresa ?: cuenta.clienteId, !cuenta.activo)
+    suspend fun denegar(cuenta: UsuarioDemo) = ejecutar {
+        repositorio.denegar(cuenta.id)
+        cuentas = cuentas.map { if (it.id == cuenta.id) it.copy(denegada = true) else it }
     }
+
+    suspend fun cambiarEstado(cuenta: UsuarioDemo, empresa: String? = null): Boolean =
+        modificar(cuenta, cuenta.rol, empresa ?: cuenta.clienteId, !cuenta.activo)
 
     suspend fun modificar(cuenta: UsuarioDemo, rol: Rol, empresa: String?, activo: Boolean): Boolean = ejecutar {
         val guardada = repositorio.cambiarEstado(cuenta.id, activo, rol, empresa)

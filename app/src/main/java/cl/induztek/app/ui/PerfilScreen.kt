@@ -16,7 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +30,21 @@ import cl.induztek.app.ui.components.*
 import cl.induztek.app.viewmodel.PerfilViewModel
 
 @Composable
-fun PerfilScreen(usuario: UsuarioDemo, vm: PerfilViewModel, accesos: AccesosMultimedia) {
+fun PerfilScreen(
+    usuario: UsuarioDemo,
+    vm: PerfilViewModel,
+    accesos: AccesosMultimedia,
+    onActualizado: (UsuarioDemo) -> Unit,
+    onCerrarSesion: () -> Unit
+) {
+    var editar by remember { mutableStateOf(false) }
+    var cambiarClave by remember { mutableStateOf(false) }
+    var abrirRespaldo by remember { mutableStateOf(false) }
+    if (abrirRespaldo) DialogoCodigoRespaldo(usuario) { abrirRespaldo = false }
+    if (editar || cambiarClave) DialogoPerfil(usuario, cambiarClave, {
+        editar = false
+        cambiarClave = false
+    }, onActualizado, onCerrarSesion)
     val contexto = LocalContext.current
     val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview(), vm::desdeCamara)
     fun abrirCamara() { try { camara.launch(null) } catch (_: Exception) { vm.noDisponible("la cámara") } }
@@ -50,6 +64,9 @@ fun PerfilScreen(usuario: UsuarioDemo, vm: PerfilViewModel, accesos: AccesosMult
         Text(usuario.rol.titulo(), color = MaterialTheme.colorScheme.primary)
         Text(usuario.correo)
         Text("RUT: ${usuario.rut}", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = { editar = true }, modifier = Modifier.fillMaxWidth()) { Text("Editar perfil") }
+        OutlinedButton(onClick = { cambiarClave = true }, modifier = Modifier.fillMaxWidth()) { Text("Cambiar contraseña") }
+        OutlinedButton(onClick = { abrirRespaldo = true }, modifier = Modifier.fillMaxWidth()) { Text("Código de respaldo") }
         if (vm.ocupado) LinearProgressIndicator(Modifier.fillMaxWidth())
         Button(onClick = {
             if (contexto.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) abrirCamara()

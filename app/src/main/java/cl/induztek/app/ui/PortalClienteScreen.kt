@@ -117,7 +117,7 @@ internal fun PantallaCliente(
         }
         if (seccion == Destinos.INICIO) item {
             TextButton(onClick = cambiarCuenta) { Text("Cambiar cuenta") }
-            TextButton(onClick = verSincronizacion) { Text("Sincronización y conexión") }
+            TextButton(onClick = verSincronizacion) { Text("Sincronización") }
             TextButton(onClick = cerrarSesion) { Text("Cerrar sesión") }
         }
     }

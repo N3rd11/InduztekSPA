@@ -1,5 +1,6 @@
 package cl.induztek.report;
 
+import cl.induztek.common.ClientesInternos;
 import cl.induztek.common.Json;
 import cl.induztek.common.Usuarios;
 import java.nio.charset.StandardCharsets;
@@ -9,7 +10,6 @@ import java.util.HexFormat;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -20,11 +20,8 @@ import org.springframework.web.server.ResponseStatusException;
 class ReportController {
     private final RestClient protocolos;
 
-    ReportController(@Value("${induztek.protocol-url}") String url) {
-        var peticiones = new SimpleClientHttpRequestFactory();
-        peticiones.setConnectTimeout(2500);
-        peticiones.setReadTimeout(5000);
-        protocolos = RestClient.builder().baseUrl(url).requestFactory(peticiones).build();
+    ReportController(@Value("${induztek.protocol-url}") String url, ClientesInternos.Fabrica clientes) {
+        protocolos = clientes.crear("induztek-protocol-service", url);
     }
 
     @GetMapping(value = "/api/servicios/actas", produces = "application/json")

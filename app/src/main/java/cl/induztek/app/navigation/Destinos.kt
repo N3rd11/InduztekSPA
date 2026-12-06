@@ -4,7 +4,7 @@ package cl.induztek.app.navigation
 object Destinos {
     const val ACCESO = "acceso"
     const val REGISTRO_CUENTA = "registro-cuenta"
-    const val CONEXION = "conexion"
+    const val RECUPERAR_CLAVE = "recuperar-clave"
     const val CAMBIAR_CUENTA = "cambiar-cuenta"
     const val AGREGAR_CUENTA = "agregar-cuenta"
     const val INICIO = "inicio"
@@ -17,4 +17,6 @@ object Destinos {
     const val REGISTRO = "registro"
     const val SINCRONIZACION = "sincronizacion"
     const val CUENTAS = "cuentas-clientes"
+    const val CREAR_CUENTA = "cuentas-clientes/crear"
+    const val REVISAR_SOLICITUDES = "cuentas-clientes/revisar"
 }

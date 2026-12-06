@@ -1,12 +1,16 @@
-package cl.induztek.app.ui
+ package cl.induztek.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import cl.induztek.app.data.ClienteEntity
@@ -14,58 +18,102 @@ import cl.induztek.app.sync.AltaCliente
 import cl.induztek.app.viewmodel.CuentasViewModel
 import cl.induztek.app.model.Rol
 import cl.induztek.app.model.UsuarioDemo
+import cl.induztek.app.model.ValidacionesFormulario
+import cl.induztek.app.ui.components.AvisoInduztek
+import cl.induztek.app.ui.components.CampoInduztek
+import cl.induztek.app.ui.components.Simbolo
 import kotlinx.coroutines.launch
 
 @Composable
-fun CuentasScreen(vm: CuentasViewModel, empresas: List<ClienteEntity>, administradorId: String) {
-    var nombre by remember { mutableStateOf("") }
-    var correo by remember { mutableStateOf("") }
-    var rut by remember { mutableStateOf("") }
+fun CrearCuentaScreen(vm: CuentasViewModel, empresas: List<ClienteEntity>) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var correo by rememberSaveable { mutableStateOf("") }
+    var rut by rememberSaveable { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
-    var empresa by remember { mutableStateOf("") }
-    var rol by remember { mutableStateOf(Rol.CLIENTE) }
-    var cuentaEditada by remember { mutableStateOf<UsuarioDemo?>(null) }
-    var aviso by remember { mutableStateOf("") }
+    var empresa by rememberSaveable { mutableStateOf("") }
+    var rol by rememberSaveable { mutableStateOf(Rol.CLIENTE) }
+    var aviso by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(vm) { vm.cargar() }
 
-    LazyColumn(Modifier.testTag("lista-cuentas"), contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Text("Nueva cuenta", style = MaterialTheme.typography.titleLarge)
-            if (vm.ocupado) LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        item { CampoCuenta("Nombre", nombre, { nombre = it }, vm.errores["nombre"], !vm.ocupado) }
-        item { CampoCuenta("Correo", correo, { correo = it }, vm.errores["correo"], !vm.ocupado) }
-        item { CampoCuenta("RUT", rut, { rut = it }, vm.errores["rut"], !vm.ocupado) }
-        item { CampoCuenta("Contraseña", clave, { clave = it }, vm.errores["clave"], !vm.ocupado, secreta = true) }
-        item { SelectorRol(rol, !vm.ocupado) { rol = it } }
-        if (rol == Rol.CLIENTE) item {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Crea una cuenta activa y asigna su rol.")
+        CampoInduztek(nombre, { nombre = it }, "Nombre", vm.errores["nombre"], Simbolo.PERFIL, enabled = !vm.ocupado)
+        CampoInduztek(correo, { correo = it }, "Correo", vm.errores["correo"], Simbolo.CORREO,
+            KeyboardType.Email, enabled = !vm.ocupado)
+        CampoInduztek(rut, { rut = it }, "RUT", vm.errores["rut"], Simbolo.PERFIL, enabled = !vm.ocupado)
+        CampoInduztek(clave, { clave = it }, "Contraseña", vm.errores["clave"], Simbolo.CANDADO,
+            KeyboardType.Password, transformacion = PasswordVisualTransformation(), enabled = !vm.ocupado,
+            ayuda = ValidacionesFormulario.REQUISITOS_CLAVE)
+        SelectorRol(rol, !vm.ocupado) { rol = it }
+        if (rol == Rol.CLIENTE) {
             SelectorEmpresa(empresas, empresa, !vm.ocupado) { empresa = it }
             if (empresas.isEmpty()) Text("Descarga los catálogos para elegir una empresa.")
             vm.errores["empresa"]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-        item {
-            Button(enabled = !vm.ocupado && (rol != Rol.CLIENTE || empresas.isNotEmpty()), onClick = {
-                aviso = ""
+        if (vm.ocupado) LinearProgressIndicator(Modifier.fillMaxWidth())
+        AvisoInduztek(vm.error, error = true)
+        AvisoInduztek(aviso)
+        Button(enabled = !vm.ocupado && (rol != Rol.CLIENTE || empresas.isNotEmpty()),
+            modifier = Modifier.fillMaxWidth(), onClick = {
+                aviso = null
                 scope.launch {
                     if (vm.crear(AltaCliente(nombre, correo, rut, clave, empresa, rol))) {
-                        nombre = ""; correo = ""; rut = ""; clave = ""; empresa = ""
+                        nombre = ""
+                        correo = ""
+                        rut = ""
+                        clave = ""
+                        empresa = ""
                         aviso = if (rol == Rol.CLIENTE) "Cuenta cliente creada." else "Cuenta creada."
                     }
                 }
-            }) { Text(if (rol == Rol.CLIENTE) "Crear cuenta cliente" else "Crear cuenta") }
-            if (aviso.isNotBlank()) Text(aviso)
+            }) { Text(if (rol == Rol.CLIENTE) "Crear cuenta cliente" else "Guardar cuenta") }
+    }
+}
+
+private fun UsuarioDemo.solicitudPendiente() =
+    !activo && rol == Rol.CLIENTE && clienteId == null && !denegada
+
+@Composable
+fun RevisarSolicitudesScreen(vm: CuentasViewModel, empresas: List<ClienteEntity>, administradorId: String) {
+    var cuentaEditada by remember { mutableStateOf<UsuarioDemo?>(null) }
+    var solicitudDenegada by remember { mutableStateOf<UsuarioDemo?>(null) }
+    var resultado by remember { mutableStateOf<String?>(null) }
+    var cargaInicialTerminada by remember(vm) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(vm) {
+        vm.cargar()
+        cargaInicialTerminada = true
+    }
+
+    val ordenadas = vm.cuentas.sortedBy {
+        when {
+            it.solicitudPendiente() -> 0
+            it.denegada -> 2
+            else -> 1
         }
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("lista-cuentas"), contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Cuentas y permisos", style = MaterialTheme.typography.titleLarge)
-            TextButton(enabled = !vm.ocupado, onClick = { scope.launch { vm.cargar() } }) { Text("Actualizar lista") }
-            vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Text("Revisa las solicitudes nuevas y gestiona el acceso de las cuentas.")
+            TextButton(enabled = cargaInicialTerminada && !vm.ocupado, onClick = {
+                resultado = null
+                scope.launch { vm.cargar() }
+            }) { Text("Actualizar lista") }
+            if (!cargaInicialTerminada || vm.ocupado) LinearProgressIndicator(Modifier.fillMaxWidth())
+            AvisoInduztek(vm.error, error = true)
+            AvisoInduztek(resultado)
+            if (cargaInicialTerminada && !vm.ocupado && vm.error == null && ordenadas.none { it.solicitudPendiente() }) {
+                Text("No hay solicitudes pendientes.", style = MaterialTheme.typography.bodyMedium)
+            }
         }
-        items(vm.cuentas, key = { it.id }) { cuenta ->
+        items(ordenadas, key = { it.id }) { cuenta ->
+            val pendiente = cuenta.solicitudPendiente()
             val estado = when {
+                cuenta.denegada -> "Solicitud denegada"
                 cuenta.activo -> "Activa"
-                cuenta.rol == Rol.CLIENTE && cuenta.clienteId == null -> "Pendiente de aprobación"
+                pendiente -> "Pendiente de aprobación"
                 else -> "Inactiva"
             }
             var vinculacion by remember { mutableStateOf("") }
@@ -74,24 +122,57 @@ fun CuentasScreen(vm: CuentasViewModel, empresas: List<ClienteEntity>, administr
                     Text("${cuenta.nombre} · $estado", style = MaterialTheme.typography.titleMedium)
                     Text(cuenta.correo)
                     Text(cuenta.rol.titulo())
-                    if (cuenta.rol == Rol.CLIENTE && cuenta.clienteId == null) {
+                    if (pendiente) {
                         Text("RUT: ${cuenta.rut}")
                         SelectorEmpresa(empresas, vinculacion, !vm.ocupado) { vinculacion = it }
                         TextButton(enabled = !vm.ocupado && vinculacion.isNotEmpty(), onClick = {
-                            scope.launch { vm.cambiarEstado(cuenta, vinculacion) }
+                            resultado = null
+                            scope.launch {
+                                if (vm.cambiarEstado(cuenta, vinculacion)) resultado = "Solicitud aprobada. La cuenta está activa."
+                            }
                         }) { Text("Aprobar y activar") }
-                    } else if (cuenta.id != administradorId) {
+                        TextButton(enabled = !vm.ocupado, onClick = {
+                            resultado = null
+                            solicitudDenegada = cuenta
+                        }) {
+                            Text("Denegar solicitud", color = MaterialTheme.colorScheme.error)
+                        }
+                    } else if (cuenta.id != administradorId && !cuenta.denegada) {
                         cuenta.clienteId?.let { id -> Text(empresas.firstOrNull { it.id == id }?.nombre ?: id) }
                         TextButton(enabled = !vm.ocupado, onClick = { scope.launch { vm.cambiarEstado(cuenta) } }) {
                             Text(if (cuenta.activo) "Desactivar" else "Activar")
                         }
                     }
-                    if (cuenta.id != administradorId) {
+                    if (cuenta.id != administradorId && !pendiente && !cuenta.denegada) {
                         TextButton(enabled = !vm.ocupado, onClick = { cuentaEditada = cuenta }) { Text("Editar rol y acceso") }
                     }
                 }
             }
         }
+    }
+    solicitudDenegada?.let { cuenta ->
+        AlertDialog(onDismissRequest = { if (!vm.ocupado) solicitudDenegada = null },
+            title = { Text("Denegar solicitud") },
+            text = {
+                Column {
+                    Text("La cuenta de ${cuenta.nombre} quedará sin acceso.")
+                    vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !vm.ocupado, onClick = {
+                    scope.launch {
+                        if (vm.denegar(cuenta)) {
+                            solicitudDenegada = null
+                            resultado = "Solicitud denegada. La cuenta sigue sin acceso."
+                        }
+                    }
+                }) { Text("Confirmar denegación") }
+            },
+            dismissButton = {
+                TextButton(enabled = !vm.ocupado, onClick = { solicitudDenegada = null }) { Text("Cancelar") }
+            }
+        )
     }
     cuentaEditada?.let { cuenta ->
         var nuevoRol by remember(cuenta.id) { mutableStateOf(cuenta.rol) }
@@ -148,13 +229,4 @@ private fun SelectorEmpresa(empresas: List<ClienteEntity>, seleccion: String, ha
             }
         }
     }
-}
-
-@Composable
-private fun CampoCuenta(titulo: String, valor: String, cambiar: (String) -> Unit, error: String?, habilitado: Boolean,
-                        secreta: Boolean = false) {
-    OutlinedTextField(valor, cambiar, label = { Text(titulo) }, singleLine = true, enabled = habilitado,
-        isError = error != null, supportingText = error?.let { { Text(it) } },
-        visualTransformation = if (secreta) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        modifier = Modifier.fillMaxWidth())
 }

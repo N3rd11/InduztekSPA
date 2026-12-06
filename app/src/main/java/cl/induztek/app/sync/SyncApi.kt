@@ -12,7 +12,6 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Retrofit
-import retrofit2.HttpException
 import retrofit2.Response
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
@@ -51,10 +50,25 @@ data class SolicitudRegistro(val nombre: String, val correo: String, val rut: St
 data class EstadoCuenta(val activo: Boolean, val rol: Rol, val clienteId: String? = null)
 data class RegistroIngreso(val id: String)
 
+data class CodigoRespaldo(val codigo: String)
+data class ConfirmacionClave(val actual: String)
+data class RestablecimientoClave(val correo: String, val codigo: String, val nueva: String)
+data class NombrePerfil(val nombre: String)
+data class CambioClave(val actual: String, val nueva: String)
+
+interface AutogestionApi {
+    @POST("api/clave/restablecer-con-respaldo")
+    suspend fun restablecer(@Body cambio: RestablecimientoClave): CodigoRespaldo
+    @POST("api/perfil/codigo-respaldo")
+    suspend fun generarRespaldo(@Body confirmacion: ConfirmacionClave): CodigoRespaldo
+    @PATCH("api/perfil") suspend fun editar(@Body perfil: NombrePerfil)
+    @PUT("api/perfil/clave") suspend fun cambiar(@Body cambio: CambioClave)
+}
+
 interface AccesoApi {
     @GET("api/session") suspend fun perfil(): UsuarioDemo
     @GET("api/servicios/{servicio}") suspend fun comprobar(@Path("servicio") servicio: String): UsuarioDemo
-    @POST("api/registro") suspend fun registrar(@Body solicitud: SolicitudRegistro): Response<Void>
+    @POST("api/registro") suspend fun registrar(@Body solicitud: SolicitudRegistro): CodigoRespaldo
     @POST("api/ingresos") suspend fun registrarIngreso(@Body ingreso: RegistroIngreso)
 }
 
@@ -65,6 +79,7 @@ interface FotoPerfilApi {
 
 interface CuentasApi {
     @GET("api/cuentas") suspend fun cuentas(): List<UsuarioDemo>
+    @PATCH("api/cuentas/{id}/denegar") suspend fun denegar(@Path("id") id: String)
     @GET("api/personal") suspend fun personal(): List<Persona>
     @POST("api/cuentas") suspend fun alta(@Body alta: AltaCliente): UsuarioDemo
     @PATCH("api/cuentas/{id}/permisos")
@@ -101,10 +116,18 @@ object ServiciosRemotos {
     fun fotos(url: String, usuario: UsuarioDemo): FotoPerfilApi =
         retrofit(url, { autorizacion(usuario) }, clienteAcceso).create(FotoPerfilApi::class.java)
 
-    suspend fun registrar(url: String, solicitud: SolicitudRegistro) {
-        val respuesta = retrofit(url, null, clienteAcceso).create(AccesoApi::class.java).registrar(solicitud)
-        if (!respuesta.isSuccessful) throw HttpException(respuesta)
+    fun autogestion(url: String, usuario: UsuarioDemo? = null): AutogestionApi =
+        retrofit(url, usuario?.let { { autorizacion(it) } }, cliente)
+            .create(AutogestionApi::class.java)
+
+    fun actualizarNombre(usuario: UsuarioDemo, nombre: String): UsuarioDemo {
+        val actualizado = usuario.copy(nombre = nombre)
+        credenciales.computeIfPresent(usuario.id) { _, sesion -> sesion.copy(perfil = actualizado) }
+        return actualizado
     }
+
+    suspend fun registrar(url: String, solicitud: SolicitudRegistro): CodigoRespaldo =
+        retrofit(url, null, clienteAcceso).create(AccesoApi::class.java).registrar(solicitud)
 
     suspend fun autenticar(config: ConfigSync, correo: String, clave: String): UsuarioDemo {
         val cabecera = Credentials.basic(correo, clave, Charsets.UTF_8)

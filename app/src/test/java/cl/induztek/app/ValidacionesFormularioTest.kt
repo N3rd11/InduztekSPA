@@ -13,6 +13,13 @@ class ValidacionesFormularioTest {
         assertTrue(V.login("nombre@empresa..cl", "1234").containsKey("correo"))
         assertTrue(V.login("nombre@empresa.cl", "ñ".repeat(37)).containsKey("clave"))
     }
+    @Test fun nuevaClaveExigeLasCincoReglas() {
+        for (clave in listOf("Ab1!", "segurola9!", "SEGUROLA9!", "SegurOla!", "SeguroLa9", "Ab1!" + "ñ".repeat(35))) {
+            assertNotNull(clave, V.claveNueva(clave))
+        }
+        assertNull(V.claveNueva("SeguroLa9!"))
+        assertFalse(V.correoValido("otro,nombre@empresa.cl"))
+    }
     @Test fun rutYContactoSeValidanAunqueSeanOpcionales() {
         assertNull(V.campo("rut", "76.482.915-8"))
         assertNotNull(V.campo("rut", "76.482.915-9"))

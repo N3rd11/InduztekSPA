@@ -1,0 +1,248 @@
+{
+  "version": "2.0.0",
+  "presentation": {
+    "reveal": "always",
+    "panel": "dedicated",
+    "clear": true
+  },
+  "tasks": [
+    {
+      "label": "Induztek: iniciar backend completo",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Induztek: compilar backend",
+        "Induztek: Eureka",
+        "Induztek: Catalogos",
+        "Induztek: Protocolos",
+        "Induztek: Usuarios",
+        "Induztek: Actas",
+        "Induztek: estado y conexion Android"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Induztek: compilar backend",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\IniciarBackend.ps1",
+        "-SoloCompilar"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "detail": "Genera los JAR con Gradle."
+    },
+    {
+      "label": "Induztek: Eureka",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\IniciarBackend.ps1",
+        "-Servicio",
+        "discovery-service",
+        "-SinCompilar"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": {
+        "owner": "induztek",
+        "pattern": {
+          "regexp": "^(.+\\.java):(\\d+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Induztek: iniciando ",
+          "endsPattern": "\\bStarted \\S+Application in [0-9.]+ seconds"
+        }
+      },
+      "detail": "discovery-service en una terminal propia.",
+      "isBackground": true
+    },
+    {
+      "label": "Induztek: Catalogos",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\IniciarBackend.ps1",
+        "-Servicio",
+        "catalog-service",
+        "-SinCompilar"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": {
+        "owner": "induztek",
+        "pattern": {
+          "regexp": "^(.+\\.java):(\\d+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Induztek: iniciando ",
+          "endsPattern": "\\bStarted \\S+Application in [0-9.]+ seconds"
+        }
+      },
+      "detail": "catalog-service en una terminal propia.",
+      "isBackground": true
+    },
+    {
+      "label": "Induztek: Protocolos",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\IniciarBackend.ps1",
+        "-Servicio",
+        "protocol-service",
+        "-SinCompilar"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": {
+        "owner": "induztek",
+        "pattern": {
+          "regexp": "^(.+\\.java):(\\d+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Induztek: iniciando ",
+          "endsPattern": "\\bStarted \\S+Application in [0-9.]+ seconds"
+        }
+      },
+      "detail": "protocol-service en una terminal propia.",
+      "isBackground": true
+    },
+    {
+      "label": "Induztek: Usuarios",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\IniciarBackend.ps1",
+        "-Servicio",
+        "access-service",
+        "-SinCompilar"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": {
+        "owner": "induztek",
+        "pattern": {
+          "regexp": "^(.+\\.java):(\\d+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Induztek: iniciando ",
+          "endsPattern": "\\bStarted \\S+Application in [0-9.]+ seconds"
+        }
+      },
+      "detail": "access-service en una terminal propia.",
+      "isBackground": true
+    },
+    {
+      "label": "Induztek: Actas",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\IniciarBackend.ps1",
+        "-Servicio",
+        "report-service",
+        "-SinCompilar"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": {
+        "owner": "induztek",
+        "pattern": {
+          "regexp": "^(.+\\.java):(\\d+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Induztek: iniciando ",
+          "endsPattern": "\\bStarted \\S+Application in [0-9.]+ seconds"
+        }
+      },
+      "detail": "report-service en una terminal propia.",
+      "isBackground": true
+    },
+    {
+      "label": "Induztek: estado y conexion Android",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\IniciarBackend.ps1",
+        "-Estado"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "detail": "Comprueba el registro de Eureka y configura ADB si hay un dispositivo."
+    },
+    {
+      "label": "Induztek: detener backend",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\IniciarBackend.ps1",
+        "-Detener"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "detail": "Detiene las instancias de esta copia."
+    }
+  ]
+}

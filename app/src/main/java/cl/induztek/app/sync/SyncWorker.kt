@@ -38,14 +38,6 @@ class ConfigSync(contexto: Context) {
         get() = prefs.getString("acceso", "http://127.0.0.1:8083/")!!
     val actas: String
         get() = prefs.getString("actas", "http://127.0.0.1:8084/")!!
-    fun guardarDirecciones(acceso: String, catalogo: String, protocolos: String, actas: String) {
-        prefs.edit()
-            .putString("acceso", direccionServicio(acceso))
-            .putString("catalogo", direccionServicio(catalogo))
-            .putString("protocolos", direccionServicio(protocolos))
-            .putString("actas", direccionServicio(actas))
-            .apply()
-    }
     fun estado(usuarioId: String, mensaje: String) {
         prefs.edit().putString("estado-$usuarioId", mensaje).putInt("formato-estado-$usuarioId", 1).apply()
     }

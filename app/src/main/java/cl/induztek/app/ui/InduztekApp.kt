@@ -41,6 +41,7 @@ import cl.induztek.app.sync.ServiciosRemotos
 fun InduztekApp(sesion: SesionViewModel = viewModel()) {
     val accesos = recordarAccesosMultimedia()
     val usuario = sesion.usuario
+    val usuarioActual by rememberUpdatedState(usuario)
     // Una sesión nueva recibe una pila nueva: Atrás nunca regresa a otro perfil.
     key(usuario?.id, usuario?.rol, usuario?.clienteId) {
         var registroEnviado by rememberSaveable { mutableStateOf(false) }
@@ -68,6 +69,7 @@ fun InduztekApp(sesion: SesionViewModel = viewModel()) {
             Destinos.TRABAJO_CLIENTE + "/{id}" to "Detalle del trabajo",
             Destinos.ACTA_CLIENTE + "/{id}" to "Acta de terreno", Destinos.REGISTRO to "Mediciones anteriores",
             Destinos.SINCRONIZACION to "Sincronización", Destinos.CUENTAS to "Administración de cuentas",
+            Destinos.CREAR_CUENTA to "Crear cuenta", Destinos.REVISAR_SOLICITUDES to "Revisar solicitudes",
             Destinos.CAMBIAR_CUENTA to "Cambiar cuenta", Destinos.AGREGAR_CUENTA to "Agregar otra cuenta")
         val secciones = if (portal != null) listOf(
             Triple(Destinos.INICIO, "Inicio", Simbolo.INICIO),
@@ -111,7 +113,7 @@ fun InduztekApp(sesion: SesionViewModel = viewModel()) {
                 enterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(180)) { it / 12 } },
                 exitTransition = { fadeOut(tween(120)) }, popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(120)) }) {
                 composable(Destinos.ACCESO) {
-                    LoginScreen(sesion::acceder, { ir(Destinos.REGISTRO_CUENTA) }, { ir(Destinos.CONEXION) }, registroEnviado)
+                    LoginScreen(sesion::acceder, { ir(Destinos.REGISTRO_CUENTA) }, { ir(Destinos.RECUPERAR_CLAVE) }, registroEnviado)
                 }
                 if (usuario == null) {
                     composable(Destinos.REGISTRO_CUENTA) {
@@ -120,7 +122,7 @@ fun InduztekApp(sesion: SesionViewModel = viewModel()) {
                             nav.popBackStack()
                         }
                     }
-                    composable(Destinos.CONEXION) { ConfiguracionConexionScreen { nav.popBackStack() } }
+                    composable(Destinos.RECUPERAR_CLAVE) { RecuperarClaveScreen { nav.popBackStack() } }
                 }
                 if (usuario != null && trabajo != null && perfil != null) {
                     composable(Destinos.INICIO) {
@@ -132,7 +134,7 @@ fun InduztekApp(sesion: SesionViewModel = viewModel()) {
                             return@composable
                         }
                         LaunchedEffect(trabajo) { trabajo.actualizarPersonal() }
-                        InicioScreen(usuario, { ir(Destinos.REGISTRO) }, sesion::cerrar) {
+                        InicioScreen(usuarioActual ?: usuario, { ir(Destinos.REGISTRO) }, sesion::cerrar) {
                             val s = trabajo.estado
                             Text(when (usuario.rol) {
                                 Rol.TECNICO -> "Trabajo en terreno"
@@ -159,10 +161,12 @@ fun InduztekApp(sesion: SesionViewModel = viewModel()) {
                                 AccesoPanel("Administrar cuentas", "Solicitudes, roles y acceso", Simbolo.PERFIL) { ir(Destinos.CUENTAS) }
                             }
                             TextButton(onClick = { ir(Destinos.CAMBIAR_CUENTA) }) { Text("Cambiar cuenta") }
-                            TextButton(onClick = { ir(Destinos.SINCRONIZACION) }) { Text("Sincronización y conexión") }
+                            TextButton(onClick = { ir(Destinos.SINCRONIZACION) }) { Text("Sincronización") }
                         }
                     }
-                    composable(Destinos.PERFIL) { PerfilScreen(usuario, perfil, accesos) }
+                    composable(Destinos.PERFIL) {
+                        PerfilScreen(usuarioActual ?: usuario, perfil, accesos, sesion::acceder, sesion::cerrar)
+                    }
                     composable(Destinos.CAMBIAR_CUENTA) {
                         CambiarCuentaScreen(usuario, ConfigSync(app), { ir(Destinos.AGREGAR_CUENTA) }, sesion::acceder)
                     }
@@ -213,13 +217,29 @@ fun InduztekApp(sesion: SesionViewModel = viewModel()) {
                     }
                     composable(Destinos.SINCRONIZACION) { SincronizacionScreen(trabajo) }
                     if (usuario.rol == Rol.JEFE_TECNICO) {
+                        val cuentasFactory = object : ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                                CuentasViewModel(CuentasRepository(ServiciosRemotos.cuentas(ConfigSync(app).acceso, usuario))) as T
+                        }
                         composable(Destinos.CUENTAS) {
-                            val cuentas: CuentasViewModel = viewModel(factory = object : ViewModelProvider.Factory {
-                                @Suppress("UNCHECKED_CAST")
-                                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                                    CuentasViewModel(CuentasRepository(ServiciosRemotos.cuentas(ConfigSync(app).acceso, usuario))) as T
-                            })
-                            CuentasScreen(cuentas, trabajo.estado.clientes, usuario.id)
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AccesoPanel("Crear cuenta", "Da acceso directo y asigna un rol", Simbolo.PERFIL) {
+                                    ir(Destinos.CREAR_CUENTA)
+                                }
+                                AccesoPanel("Revisar solicitudes", "Aprueba o deniega registros y gestiona el acceso", Simbolo.VISITA) {
+                                    ir(Destinos.REVISAR_SOLICITUDES)
+                                }
+                            }
+                        }
+                        composable(Destinos.CREAR_CUENTA) {
+                            val cuentas: CuentasViewModel = viewModel(factory = cuentasFactory)
+                            CrearCuentaScreen(cuentas, trabajo.estado.clientes)
+                        }
+                        composable(Destinos.REVISAR_SOLICITUDES) {
+                            val cuentas: CuentasViewModel = viewModel(factory = cuentasFactory)
+                            RevisarSolicitudesScreen(cuentas, trabajo.estado.clientes, usuario.id)
                         }
                     }
                 }

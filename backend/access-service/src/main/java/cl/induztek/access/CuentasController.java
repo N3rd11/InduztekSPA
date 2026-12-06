@@ -1,10 +1,13 @@
 package cl.induztek.access;
 
+import cl.induztek.common.ClientesInternos;
 import cl.induztek.common.Json;
 import cl.induztek.common.Usuarios;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
@@ -17,19 +20,22 @@ import java.util.Set;
 class CuentasController {
     private final Cuentas cuentas;
     private final RestClient catalogo;
+    private final CodigosRespaldo respaldos;
+    private final TransactionTemplate transaccion;
 
-    CuentasController(Cuentas cuentas, @Value("${induztek.catalog-url}") String url) {
+    CuentasController(Cuentas cuentas, @Value("${induztek.catalog-url}") String url, ClientesInternos.Fabrica clientes,
+                      CodigosRespaldo respaldos, TransactionTemplate transaccion) {
         this.cuentas = cuentas;
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(2000);
-        factory.setReadTimeout(4000);
-        catalogo = RestClient.builder().baseUrl(url).requestFactory(factory).build();
+        this.respaldos = respaldos;
+        this.transaccion = transaccion;
+        catalogo = clientes.crear("induztek-catalog-service", url);
     }
 
     @PostMapping("/api/registro")
     @ResponseStatus(HttpStatus.CREATED)
-    void registrar(@RequestBody Cuentas.Alta alta) {
-        cuentas.registrar(alta);
+    ResponseEntity<CodigosRespaldo.Codigo> registrar(@RequestBody Cuentas.Alta alta) {
+        var codigo = transaccion.execute(estado -> respaldos.reemplazar(cuentas.registrar(alta).id()));
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(codigo);
     }
 
     @GetMapping(value = "/api/personal", produces = "application/json")
@@ -41,7 +47,12 @@ class CuentasController {
     @GetMapping(value = "/api/cuentas", produces = "application/json")
     String listar(Authentication autenticacion) {
         exigirJefe(autenticacion);
-        return Json.GSON.toJson(cuentas.listar());
+        var denegadas = cuentas.denegadas();
+        return Json.GSON.toJson(cuentas.listar().stream().map(cuenta -> {
+            var datos = Json.GSON.toJsonTree(cuenta).getAsJsonObject();
+            datos.addProperty("denegada", denegadas.contains(cuenta.id()));
+            return datos;
+        }).toList());
     }
 
     record AltaCuenta(String nombre, String correo, String rut, String clave, String clienteId, String rol) {}
@@ -66,6 +77,13 @@ class CuentasController {
         String empresa = validarPerfil(cambios.rol(), cambios.clienteId(), autorizacion);
         return Json.GSON.toJson(cuentas.modificar(Usuarios.actual(autenticacion).id(), id,
             cambios.rol(), empresa, cambios.activo()));
+    }
+
+    @PatchMapping("/api/cuentas/{id}/denegar")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void denegar(Authentication autenticacion, @PathVariable("id") String id) {
+        exigirJefe(autenticacion);
+        cuentas.denegar(id);
     }
 
     private String validarPerfil(String rol, String clienteId, String autorizacion) {

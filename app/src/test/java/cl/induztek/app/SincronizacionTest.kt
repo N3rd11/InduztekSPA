@@ -26,7 +26,7 @@ class SincronizacionTest {
         assertEquals("No se pudo conectar con el servidor. Revisa tu conexión",
             detalleError(IOException("Failed to connect to /127.0.0.1:8081")))
         assertTrue(detalleError(SocketTimeoutException("timeout")).contains("tardó demasiado"))
-        assertEquals("Revisa las direcciones en Configurar conexión",
+        assertEquals("Las direcciones de los servicios no son válidas",
             detalleError(IllegalArgumentException("Invalid URL: dirección interna")))
         assertEquals("No se pudo completar la sincronización. Intenta nuevamente",
             detalleError(IllegalStateException("Detalles internos del servidor")))

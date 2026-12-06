@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -91,36 +90,5 @@ fun SincronizacionScreen(vm: TrabajoViewModel) {
                     .putExtra(Settings.EXTRA_APP_PACKAGE, contexto.packageName))
             }) { Text("Abrir ajustes de notificaciones") }
         }
-    }
-}
-
-@Composable
-fun ConfiguracionConexionScreen(onVolver: () -> Unit) {
-    val contexto = LocalContext.current
-    val config = remember(contexto) { ConfigSync(contexto) }
-    var acceso by rememberSaveable { mutableStateOf(config.acceso) }
-    var catalogo by rememberSaveable { mutableStateOf(config.catalogo) }
-    var protocolos by rememberSaveable { mutableStateOf(config.protocolos) }
-    var actas by rememberSaveable { mutableStateOf(config.actas) }
-    var error by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Configurar conexión", style = MaterialTheme.typography.headlineSmall)
-        Text("Usa direcciones HTTPS para servidores remotos.")
-        OutlinedTextField(acceso, { acceso = it }, label = { Text("Servidor de usuarios") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(catalogo, { catalogo = it }, label = { Text("Servidor de catálogos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(protocolos, { protocolos = it }, label = { Text("Servidor de protocolos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(actas, { actas = it }, label = { Text("Servidor de actas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (error) Text("Revisa las cuatro direcciones.", color = MaterialTheme.colorScheme.error)
-        Button(onClick = {
-            try {
-                config.guardarDirecciones(acceso, catalogo, protocolos, actas)
-                ServiciosRemotos.cerrarTodas()
-                onVolver()
-            } catch (_: IllegalArgumentException) {
-                error = true
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Guardar conexión") }
-        TextButton(onClick = onVolver) { Text("Volver al inicio de sesión") }
     }
 }

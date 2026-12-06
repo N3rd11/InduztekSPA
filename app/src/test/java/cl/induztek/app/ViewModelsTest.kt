@@ -47,6 +47,20 @@ class ViewModelsTest {
             throw HttpException(Response.error<Unit>(401, ResponseBody.create(null, "")))
         })
         assertEquals("Correo o contraseña incorrectos.", acceso.error)
+        val sinPermiso = okhttp3.Response.Builder()
+            .request(okhttp3.Request.Builder().url("http://localhost/api/session").build())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(403)
+            .message("Forbidden")
+        assertNull(acceso.ingresar { _, _ ->
+            throw HttpException(Response.error<Unit>(ResponseBody.create(null, ""), sinPermiso.build()))
+        })
+        assertEquals("Correo o contraseña incorrectos.", acceso.error)
+        assertNull(acceso.ingresar { _, _ ->
+            val pendiente = sinPermiso.header("X-Induztek-Estado", "PENDIENTE_APROBACION").build()
+            throw HttpException(Response.error<Unit>(ResponseBody.create(null, ""), pendiente))
+        })
+        assertEquals("Tu solicitud está pendiente de aprobación por el jefe técnico.", acceso.error)
         assertNull(acceso.ingresar { _, _ -> null })
         assertEquals("No se pudo validar el perfil de esta cuenta.", acceso.error)
         assertNull(acceso.ingresar { _, _ -> throw ConnectException() })
@@ -75,9 +89,9 @@ class ViewModelsTest {
         val cuenta = UsuariosDemo.todos.first { it.clienteId != null }
             .copy(id = "nueva", correo = "nueva@induztek.ejemplo")
         vm.correo(cuenta.correo)
-        vm.clave("ClaveDemo9")
+        vm.clave("ClaveDemo9!")
         assertEquals(cuenta, vm.ingresar { _, _ -> cuenta })
-        vm.clave("ClaveDemo9")
+        vm.clave("ClaveDemo9!")
         assertNull(vm.ingresar { _, _ -> throw ConnectException() })
         assertEquals("Conéctate al servidor para iniciar sesión.", vm.error)
     }

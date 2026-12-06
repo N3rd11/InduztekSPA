@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 fun LoginScreen(
     onAcceder: (UsuarioDemo) -> Unit,
     onRegistro: (() -> Unit)? = null,
-    onConfigurar: (() -> Unit)? = null,
+    onRecuperar: (() -> Unit)? = null,
     registroEnviado: Boolean = false,
     vm: AccesoViewModel = viewModel()
 ) {
@@ -65,8 +65,8 @@ fun LoginScreen(
         if (onRegistro != null) OutlinedButton(enabled = !vm.verificando, onClick = onRegistro, modifier = Modifier.fillMaxWidth()) {
             Text("Registrarse")
         }
-        if (onConfigurar != null) TextButton(enabled = !vm.verificando, onClick = onConfigurar, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Configurar conexión")
+        if (onRecuperar != null) TextButton(enabled = !vm.verificando, onClick = onRecuperar, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Olvidé mi contraseña")
         }
     }
 }

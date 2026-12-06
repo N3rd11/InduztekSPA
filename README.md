@@ -6,7 +6,7 @@ InduztekSPA es una aplicación Android para empresas de servicios eléctricos qu
 
 La aplicación conecta tres momentos del mismo trabajo. El técnico registra lo realizado en terreno, ingeniería revisa y formaliza los resultados, y el cliente consulta los trabajos publicados de su empresa desde su propio portal.
 
-[Ver la aplicación](Docs/evidencias/apk-acta-remota.png) · [Descargar el APK firmado](Docs/entrega/InduztekSPA-Parcial4.apk) · [Seguir una demostración](Docs/ENTREGA_PARCIAL4.md#demostración)
+[Ver la aplicación](Docs/evidencias/apk-acta-remota.png) · [Descargar el APK firmado del EFT](Docs/entrega/InduztekSPA-EFT.apk) · [Seguir una demostración](Docs/ENTREGA_PARCIAL4.md#demostración)
 
 ## Qué resuelve
 
@@ -48,7 +48,7 @@ En trabajos de mantenimiento se pueden registrar mediciones previas y posteriore
 | **Jefe técnico** | Supervisar el trabajo, administrar instrumentos y calibraciones, y gestionar cuentas, roles y permisos. |
 | **Cliente** | Buscar trabajos, revisar las pruebas publicadas y consultar los equipos y actas de su empresa. |
 
-El registro de un cliente comienza como una solicitud pendiente. Un jefe técnico la revisa, asigna la empresa y activa el acceso. El portal muestra la fecha de la última consulta al servidor y distingue una **visita en curso**, un trabajo **en revisión técnica** y los **protocolos formalizados**. El acta de terreno y el estado de formalización se presentan por separado.
+El registro de un cliente comienza como una solicitud pendiente. Si intenta ingresar con su correo y contraseña antes de la activación, verá que su solicitud está pendiente de aprobación. En **Administrar cuentas → Revisar solicitudes**, el jefe técnico puede aprobarla y asignar una empresa, o denegarla y dejar constancia de la decisión. El portal muestra la fecha de la última consulta al servidor y distingue una **visita en curso**, un trabajo **en revisión técnica** y los **protocolos formalizados**. El acta de terreno y el estado de formalización se presentan por separado.
 
 ### Funciones del teléfono
 
@@ -60,9 +60,64 @@ La versión disponible en este repositorio es una **demostración académica ins
 
 1. Abre el emulador o conecta un teléfono por USB con depuración habilitada. El arranque usa Android SDK Platform-Tools para configurar ADB cuando detecta un dispositivo autorizado.
 2. Arranca los servicios con [IniciarBackendLocal.bat](IniciarBackendLocal.bat) para usar H2 o con [IniciarBackendLaragon.bat](IniciarBackendLaragon.bat) para usar MySQL de Laragon. En una base nueva, ejecuta [ConfigurarJefeTecnico.bat](ConfigurarJefeTecnico.bat) para definir la clave inicial. El correo de esa cuenta es `respinoza@induztek.ejemplo`.
-3. Instala el [APK firmado](Docs/entrega/InduztekSPA-Parcial4.apk) e inicia sesión. Desde **Administrar cuentas**, el jefe técnico puede preparar los perfiles de la demostración. Para mostrar el portal, usa una cuenta cliente de la empresa de la visita que vas a presentar.
+3. Instala el [APK firmado del EFT](Docs/entrega/InduztekSPA-EFT.apk) o ejecuta **app** desde Android Studio. Desde **Administrar cuentas → Crear cuenta**, el jefe técnico puede preparar los perfiles de la demostración. Para mostrar el portal, usa una cuenta cliente de la empresa de la visita que vas a presentar.
 
-Los servicios quedan activos en los puertos **8081–8084**. [DetenerMicroservicios.bat](DetenerMicroservicios.bat) permite cerrar los procesos de esta copia del proyecto. El [recorrido completo de demostración](Docs/ENTREGA_PARCIAL4.md#demostración) incluye un ejemplo de pruebas de relé, formalización y consulta del acta.
+Los cuatro servicios de negocio usan los puertos **8081–8084** y Eureka usa el **8761**. [DetenerMicroservicios.bat](DetenerMicroservicios.bat) permite cerrar los procesos de esta copia del proyecto. El [recorrido completo de demostración](Docs/ENTREGA_PARCIAL4.md#demostración) incluye un ejemplo de pruebas de relé, formalización y consulta del acta.
+
+## Ejecutar desde Visual Studio Code
+
+Abre la carpeta raíz `InduztekSPA`. En **Terminal → Ejecutar tarea**, elige **Induztek: iniciar backend completo**. La tarea compila con el Gradle Wrapper, inicia Eureka y abre una terminal para cada servicio de negocio. En la última terminal verás el estado registrado en Eureka y, si hay un dispositivo autorizado, la configuración de ADB. Los puertos coinciden con los de los BAT.
+
+Para iniciar los módulos por separado, ejecuta **Induztek: compilar backend**, luego **Induztek: Eureka** y después **Induztek: Catalogos**, **Protocolos**, **Usuarios** o **Actas**. **Induztek: estado y conexion Android** muestra los cuatro servicios registrados y el enlace al panel. **Induztek: detener backend** cierra los procesos de esta copia. Si ya iniciaste el backend con un BAT, detenlo primero para liberar los mismos puertos.
+
+Las tareas usan el perfil de Laragon de este usuario si está configurado. Inicia MySQL en Laragon para usar ese perfil. En una instalación sin perfil local usan H2. Para la demostración, muestra los logs de un servicio y los cuatro registros en **UP**. [Panel de Eureka](http://localhost:8761/)
+
+## Descubrimiento con Eureka
+
+Los BAT de arranque inician Eureka y esperan a que **Catálogos, Protocolos, Usuarios y Actas** aparezcan con estado **UP**. Puedes comprobarlo en el [panel local de Eureka](http://localhost:8761/).
+
+El backend consulta el registro por nombre de servicio. Por ejemplo, para autenticar un pedido, Actas encuentra a Usuarios por su nombre registrado. Después busca a Protocolos del mismo modo para obtener el acta. Android sigue llamando a los cuatro servicios con Retrofit mediante ADB. Eureka se usa para la comunicación interna del backend.
+
+Si el puerto 8761 está ocupado, agrega `-PuertoEureka 18761` a los BAT de arranque y detención y abre el panel en ese puerto. Para iniciar los JAR por separado con descubrimiento, arranca `discovery-service` y define `INDUZTEK_EUREKA_ENABLED=true` y `EUREKA_URL=http://127.0.0.1:8761/eureka/` en la terminal antes de lanzar los otros cuatro. Al iniciar un módulo solo sin esas variables, usa su URL directa habitual.
+
+## Cuenta, perfil y recuperación
+
+- El registro valida el nombre, el formato del correo, el dígito verificador del RUT y la confirmación de contraseña. El servidor aplica las reglas de los datos que recibe al registrar o dar de alta una cuenta.
+- Las contraseñas nuevas requieren al menos 8 caracteres, una mayúscula, una minúscula, un número y un símbolo. BCrypt guarda el hash y admite hasta 72 bytes de entrada.
+- En **Mi perfil**, cada persona puede editar su nombre, reemplazar su foto o cambiar la contraseña tras confirmar la actual. Después de cambiarla, vuelve a iniciar sesión.
+- Usuarios guarda los JPEG en `backend/data/fotos-perfil` al iniciar con los BAT. En la base, `fotos_perfil_urls` vincula cada cuenta con una URL privada. En el primer arranque con una base que contiene fotos antiguas, Usuarios las pasa a archivos y retira sus bytes de la base. Respalda la carpeta de fotos junto con la base. El directorio se puede definir con `INDUZTEK_FOTOS_DIR`.
+
+### Recuperación con código de respaldo
+
+1. Registra la cuenta desde **Registrarse** y copia el código de respaldo que aparece al guardar la solicitud.
+2. Cuando el jefe técnico active la cuenta, abre **Olvidé mi contraseña** y escribe el mismo correo.
+3. Ingresa el código guardado y confirma una clave nueva. Usuarios verifica la cuenta activa y compara la huella del código en la base. Si el cambio se guarda, el código usado queda invalidado y la app muestra uno nuevo.
+
+Si la cuenta ya existía, ingresa a **Mi perfil → Código de respaldo**. Confirma tu contraseña actual para generar un código. Solo el último código es válido. La app lo muestra al emitirlo y la base guarda solo su huella.
+
+<details>
+<summary>SMTP opcional para clientes anteriores</summary>
+
+La API conserva los endpoints de recuperación por correo para clientes anteriores. Para habilitarlos, arranca el backend desde la sesión de PowerShell que contiene las variables SMTP:
+
+```powershell
+$env:SPRING_MAIL_HOST = 'smtp.tu-proveedor.cl'
+$env:SPRING_MAIL_PORT = '587'
+$env:SPRING_MAIL_USERNAME = 'avisos@tu-dominio.cl'
+$env:INDUZTEK_CORREO_REMITENTE = $env:SPRING_MAIL_USERNAME
+$env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH = 'true'
+$env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE = 'true'
+$env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED = 'true'
+$env:SPRING_MAIL_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Clave SMTP' -AsSecureString)).Password
+.\IniciarMicroservicios.bat
+Remove-Item Env:SPRING_MAIL_PASSWORD
+```
+
+Usa los datos y el puerto indicados por tu proveedor. Si Usuarios ya está en ejecución, detenlo con `DetenerMicroservicios.bat` antes de arrancar con SMTP.
+
+</details>
+
+Swagger de **Usuarios** incluye las operaciones de perfil, denegación y recuperación.
 
 ## Arquitectura y documentación de la API
 
@@ -83,10 +138,10 @@ Los enlaces de Swagger se abren en el navegador del PC que ejecuta el backend. U
 
 | Verificación | Herramientas | Último resultado |
 | --- | --- | --- |
-| Unitarias de Android | JUnit 4 y Robolectric | 47 aprobadas |
-| Backend | JUnit 5 y Spring Boot Test | 15 aprobadas |
-| Instrumentación básica en emulador | AndroidJUnitRunner, Compose UI Test y Espresso | 4 aprobadas |
-| Cobertura de líneas de lógica | JaCoCo | 81,39 % (1076 de 1322 líneas) |
+| Unitarias de Android | JUnit 4 y Robolectric | 48 aprobadas |
+| Backend | JUnit 5 y Spring Boot Test | 19 aprobadas |
+| Instrumentación básica de la Parcial 4 | AndroidJUnitRunner, Compose UI Test y Espresso | 4 aprobadas en esa entrega |
+| Cobertura de líneas de lógica de Android | JaCoCo | 81,25 % (1092 de 1344 líneas) |
 
 Para ejecutar las pruebas de Android y del backend desde la raíz del proyecto:
 

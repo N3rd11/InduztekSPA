@@ -13,13 +13,14 @@ import retrofit2.HttpException
 import retrofit2.Response
 
 class CuentasTest {
-    private val alta = AltaCliente(" Persona ficticia ", " TEST@induztek.ejemplo ", "12.345.678-5", "DemoClave9", "empresa")
+    private val alta = AltaCliente(" Persona ficticia ", " TEST@induztek.ejemplo ", "12.345.678-5", "DemoClave9!", "empresa")
     private val cuenta = UsuarioDemo("remota", "Persona ficticia", "test@induztek.ejemplo", Rol.CLIENTE, clienteId = "empresa")
 
     @Test fun validaNormalizaGuardaYCambiaEstado() = runBlocking {
         var enviada: AltaCliente? = null
         val api = object : CuentasApi {
             override suspend fun cuentas() = emptyList<UsuarioDemo>()
+            override suspend fun denegar(id: String) = Unit
             override suspend fun personal() = emptyList<cl.induztek.app.model.Persona>()
             override suspend fun alta(alta: AltaCliente): UsuarioDemo { enviada = alta; return cuenta }
             override suspend fun estado(id: String, estado: EstadoCuenta): UsuarioDemo {
@@ -45,6 +46,7 @@ class CuentasTest {
     @Test fun duplicadoNoApareceComoCuentaGuardada() = runBlocking {
         val api = object : CuentasApi {
             override suspend fun cuentas() = emptyList<UsuarioDemo>()
+            override suspend fun denegar(id: String) = Unit
             override suspend fun personal() = emptyList<cl.induztek.app.model.Persona>()
             override suspend fun alta(alta: AltaCliente): UsuarioDemo =
                 throw HttpException(Response.error<Unit>(409, ResponseBody.create(null, "")))

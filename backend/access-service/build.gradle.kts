@@ -1,2 +1,5 @@
 plugins { id("org.springframework.boot") }
-dependencies { implementation(project(":common")) }
+dependencies {
+    implementation(project(":common"))
+    implementation("org.springframework.boot:spring-boot-starter-mail")
+}

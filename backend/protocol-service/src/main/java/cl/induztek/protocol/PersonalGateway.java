@@ -1,12 +1,12 @@
 package cl.induztek.protocol;
 
+import cl.induztek.common.ClientesInternos;
 import cl.induztek.common.Json;
 import com.google.gson.JsonParser;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -16,11 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class PersonalGateway {
     private final RestClient acceso;
 
-    public PersonalGateway(@Value("${induztek.access-url}") String url) {
-        var peticiones = new SimpleClientHttpRequestFactory();
-        peticiones.setConnectTimeout(2000);
-        peticiones.setReadTimeout(4000);
-        acceso = RestClient.builder().baseUrl(url).requestFactory(peticiones).build();
+    public PersonalGateway(@Value("${induztek.access-url}") String url, ClientesInternos.Fabrica clientes) {
+        acceso = clientes.crear("induztek-usuarios-service", url);
     }
 
     public Map<String, String> rolesActivos(String autorizacion) {

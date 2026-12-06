@@ -4,7 +4,7 @@
 
 ## Microservicios propios
 
-Los cuatro módulos se ejecutan por separado con Spring Boot. Catálogos, Protocolos y Usuarios tienen almacenes independientes. La configuración local de Laragon usa MySQL con un esquema por servicio. H2 está disponible para instalaciones nuevas y para las pruebas. Usuarios autentica las cuentas y administra el alta y el estado de clientes. Actas consulta a Protocolos para entregar la copia sincronizada. Protocolos consulta a Catálogos para comprobar empresa, instalación, equipo, instrumento y calibración. [Configuración de Laragon](../README.md#base-mysql-en-laragon)
+Los cuatro servicios de negocio se ejecutan por separado con Spring Boot. Al iniciar con los BAT, Eureka mantiene el registro donde se dan de alta y se buscan por nombre. Catálogos, Protocolos y Usuarios tienen almacenes independientes. La configuración local de Laragon usa MySQL con un esquema por servicio. H2 está disponible para instalaciones nuevas y para las pruebas. Usuarios autentica las cuentas y administra el alta y el estado de clientes. Actas consulta a Protocolos para entregar la copia sincronizada. Protocolos consulta a Catálogos para comprobar empresa, instalación, equipo, instrumento y calibración. [Configuración de Laragon](../README.md#probar-la-aplicación)
 
 ```mermaid
 flowchart LR
@@ -16,17 +16,21 @@ flowchart LR
     Protocolos -->|Consulta instalaciones y equipos| Catalogos
     Protocolos -->|Consulta el personal de terreno| Usuarios
     Actas -->|Solicita la visita cerrada| Protocolos
+    Usuarios -.-> Eureka["Eureka · 8761"]
+    Catalogos -.-> Eureka
+    Protocolos -.-> Eureka
+    Actas -.-> Eureka
 ```
 
-Catálogos, Protocolos y Actas también consultan a Usuarios para autenticar las peticiones que reciben. El módulo `common` comparte esa configuración de seguridad y otras clases Java. Spring Boot lo carga como una biblioteca de los cuatro servicios.
+Catálogos, Protocolos y Actas también consultan a Usuarios para autenticar las peticiones que reciben. Para mostrar el descubrimiento, abre el [panel de Eureka](http://localhost:8761/) y comprueba que figuren los cuatro servicios como **UP**. El módulo `common` comparte esa configuración de seguridad y otras clases Java. Spring Boot lo carga como una biblioteca de los cuatro servicios.
 
-Los cuatro servicios publican su contrato OpenAPI y cuentan con Swagger UI. Durante la defensa puedes abrir **Authorize** para usar la cuenta correspondiente y ejecutar una consulta de ejemplo. [Direcciones de Swagger UI](../README.md#swagger-ui--openapi)
+Los cuatro servicios publican su contrato OpenAPI y cuentan con Swagger UI. Durante la defensa puedes abrir **Authorize** para usar la cuenta correspondiente y ejecutar una consulta de ejemplo. [Direcciones de Swagger UI](../README.md#arquitectura-y-documentación-de-la-api)
 
 | Módulo | Archivos para seguir una petición | Esquema MySQL |
 | --- | --- | --- |
 | `catalog-service` | `CatalogController` recibe la petición y `CatalogService` aplica las reglas del catálogo. | `induztek_catalogos` |
 | `protocol-service` | `ProtocolController` recibe los cambios. `ProtocolService` valida y guarda la visita, el protocolo o la medición. | `induztek_protocolos` |
-| `access-service` | `SessionController` devuelve el perfil autenticado. `CuentasController` gestiona el registro y los permisos. `PerfilController` registra los ingresos y maneja las fotos. | `induztek_usuarios` |
+| `access-service` | `SessionController` devuelve el perfil autenticado. `CuentasController` gestiona el registro y los permisos. `PerfilController` registra ingresos y atiende las fotos. `AutogestionController` atiende la edición de perfil y las contraseñas. | `induztek_usuarios` |
 | `report-service` | `ReportController` solicita a Protocolos el acta y añade su huella SHA-256. | Usa el acta guardada en Protocolos. |
 
 Para seguir el flujo en la defensa, abre una visita cerrada y pulsa **Consultar copia sincronizada**. Android pide el acta a Actas. Actas solicita la visita a Protocolos, que comprueba el acceso y devuelve el texto guardado. Android recibe la copia con su huella SHA-256 y comprueba que ambos coincidan.
@@ -42,7 +46,12 @@ Para seguir el flujo en la defensa, abre una visita cerrada y pulsa **Consultar 
 | Usuarios, 8083 | `GET /api/session` | Verificar la credencial de una cuenta activa y devolver su perfil |
 | Usuarios, 8083 | `POST /api/ingresos` | Registrar el inicio de sesión de Android tras validar los cuatro servicios |
 | Usuarios, 8083 | `GET /api/perfil/foto`, `PUT /api/perfil/foto` | Descargar o guardar el JPEG de la cuenta autenticada |
-| Usuarios, 8083 | `POST /api/registro` | Guardar una solicitud de cuenta cliente pendiente de aprobación |
+| Usuarios, 8083 | `POST /api/registro` | Guardar una solicitud de cuenta cliente pendiente de aprobación y devolver su código de respaldo |
+| Usuarios, 8083 | `PATCH /api/cuentas/{id}/denegar` | El jefe técnico deniega una solicitud pendiente |
+| Usuarios, 8083 | `PATCH /api/perfil`, `PUT /api/perfil/clave` | Cambiar el nombre o la contraseña de la cuenta autenticada |
+| Usuarios, 8083 | `POST /api/perfil/codigo-respaldo` | Reemplazar el código de respaldo al confirmar la contraseña actual |
+| Usuarios, 8083 | `POST /api/clave/restablecer-con-respaldo` | Cambiar la contraseña con correo y código de respaldo, y devolver un código nuevo |
+| Usuarios, 8083 | `POST /api/clave/recuperacion`, `POST /api/clave/restablecer` | Recuperación opcional por correo para clientes anteriores |
 | Usuarios, 8083 | `GET /api/personal` | Consultar el directorio interno para seleccionar y validar el equipo de terreno |
 | Usuarios, 8083 | `GET /api/cuentas`, `POST /api/cuentas`, `PATCH /api/cuentas/{id}/permisos` | Crear cuentas y gestionar roles, empresa asociada y estado desde el perfil jefe técnico |
 | Usuarios, 8083 | `GET /api/cuentas/clientes`, `POST /api/cuentas/clientes`, `PATCH /api/cuentas/clientes/{id}/estado` | Listar, crear o cambiar el estado de cuentas cliente como jefe técnico |
@@ -60,9 +69,9 @@ Al construir las descargas, los servicios usan conjuntos de identificadores para
 2. Abre la app como técnico con la contraseña configurada. En **Visitas y actas de terreno**, crea una visita para Planta Molienda con una OT nueva, un ingeniero y un participante.
 3. En la visita, consulta el clima de **Puente Alto**. La app muestra temperatura, humedad y hora local de Open-Meteo como referencia meteorológica. Los campos de medición del protocolo se editan aparte.
 4. Inicia un protocolo para `REL-50/51-A`. Guarda el ambiente y registra la prueba **Operación de relé**, elemento **50/51**, con un instrumento vigente. Por ejemplo, ajuste 5 A, corriente 5,1 A, tiempo esperado 100 ms y medido 104 ms.
-5. En el detalle del protocolo, consulta el resultado, selecciona **Editar prueba** y cambia el tiempo medido a 102 ms. En el panel, abre **Sincronización y conexión** y pulsa **Sincronizar ahora** para demostrar el envío y la lectura. Vuelve al protocolo editable, usa **Eliminar prueba** y sincroniza de nuevo.
+5. En el detalle del protocolo, consulta el resultado, selecciona **Editar prueba** y cambia el tiempo medido a 102 ms. En el panel, abre **Sincronización** y pulsa **Sincronizar ahora** para demostrar el envío y la lectura. Vuelve al protocolo editable, usa **Eliminar prueba** y sincroniza de nuevo.
 6. Registra una prueba válida nuevamente, registra el protocolo en terreno y cierra la visita. Sincroniza, abre el acta y pulsa **Consultar copia sincronizada**. Luego entra con el perfil ingeniero y formaliza.
-7. Cierra sesión y envía una solicitud desde **Registrarse**. Entra como jefe técnico, abre **Administrar cuentas**, selecciona la empresa y pulsa **Aprobar y activar**. Usa **Cambiar cuenta → Agregar otra cuenta** para entrar con la cuenta creada y comprobar el catálogo de la empresa asignada. Repite para las cuentas de terreno y revisión para alternar entre las cuatro vistas.
+7. Cierra sesión y envía una solicitud desde **Registrarse**. Entra como jefe técnico, abre **Administrar cuentas → Revisar solicitudes**, selecciona la empresa y pulsa **Aprobar y activar**. Usa **Cambiar cuenta → Agregar otra cuenta** para entrar con la cuenta creada y comprobar el catálogo de la empresa asignada. Repite para las cuentas de terreno y revisión para alternar entre las cuatro vistas.
 
 Open-Meteo recibe la comuna chilena en `GET /v1/search` de `geocoding-api.open-meteo.com`. La app usa las coordenadas de la localidad devuelta en `GET /v1/forecast` de `api.open-meteo.com` y solicita `current=temperature_2m,relative_humidity_2m` con `timezone=auto`. Si falla la consulta, se puede seguir editando la visita. [Geocodificación](https://open-meteo.com/en/docs/geocoding-api) · [Variables meteorológicas](https://open-meteo.com/en/docs)
 
@@ -78,7 +87,7 @@ El portal consulta Catálogos y Protocolos con la sesión del cliente y muestra 
 | --- | --- |
 | Cámara y selector de fotos | En **Mi perfil**, toma una foto o elige una de la galería. |
 | Ubicación aproximada | Abre una visita y pulsa **Consultar clima con mi ubicación**. Android pide permiso mientras usas la app. La consulta envía a Open-Meteo coordenadas aproximadas para obtener el clima. |
-| Notificaciones | En **Sincronización y conexión**, activa **Notificar al sincronizar** y pulsa **Sincronizar ahora**. Abre la bandeja de Android para ver la confirmación. Las sincronizaciones automáticas avisan cuando envían cambios. |
+| Notificaciones | En **Sincronización**, activa **Notificar al sincronizar** y pulsa **Sincronizar ahora**. Abre la bandeja de Android para ver la confirmación. Las sincronizaciones automáticas avisan cuando envían cambios. |
 
 ## Pruebas y firma
 
